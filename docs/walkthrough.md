@@ -48,14 +48,18 @@ During playback the positions go into a separate `preview` field, not into the b
 
 ## 5. The AI command
 
-The key design choice: **the model never edits the board**. It can only call seven typed tools (`move_player`, `move_ball`, `set_formation`, `add_arrow`, `shift_team`, `clear_arrows`, `reset`), defined once in `src/ai/llm.ts` and sent to either provider.
+The key design choice: **the model never edits the board**. It can only call nine typed tools (`move_player`, `move_ball`, `set_formation`, `add_arrow`, `shift_team`, `clear_arrows`, `reset`, `add_keyframe`, `clear_keyframes`), defined once in `src/ai/llm.ts` and sent to either provider.
 
 Flow (`src/ai/command.ts`):
 
 1. With a provider set, the command and a text description of the board go to the model with the tool list. Gemini gets `functionDeclarations` with `mode: ANY`; OpenAI-compatible servers get `tools` with `tool_choice: required`.
 2. The tool calls are turned into action objects and checked by `validateActions`: unknown tools are dropped, required fields are checked, numbers are clamped, and there are at most 20 actions.
-3. `applyActions` applies them to a copy of the board and reports what it did and what it skipped ("I couldn't tell which player 'the referee' is").
+3. `applyDocActions` applies them in order to a copy of the tactic and reports what it did and what it skipped ("I couldn't tell which player 'the referee' is"). Board actions go through `applyActions`; the two keyframe actions work on the keyframe list. Because order is kept, one prompt can build a whole move: starting positions, `add_keyframe`, the next changes, `add_keyframe` again. The system prompt asks the model to do exactly that when a coach describes a sequence.
 4. If the model call fails, times out (20 s) or returns nothing usable, the offline parser handles the same text, and the result says so.
+
+Any language: the system prompt tells the model the instruction may be in any language or a mix, while tool arguments stay in English. So a Hindi or Portuguese instruction produces the same tool calls as an English one, and nothing downstream changes. The offline parser is English-only and says so when a non-English command fails.
+
+Voice (`src/ai/speech.ts`): the browser's Web Speech API turns speech into text in the language picked under the command box, showing partial text while you speak. The final text runs through the same pipeline as a typed command, so voice needed no new AI code. The module takes the window object as a parameter, which makes it testable with a fake recognizer.
 
 Why zones instead of coordinates: models are unreliable with raw numbers but good with words. A zone such as "left wing" or "high right" is resolved in code (`resolveZone`), from the moving team's point of view. Any part the zone doesn't mention keeps its current value, so "left wing" keeps the pivot's depth and only changes the side.
 
@@ -65,7 +69,7 @@ Safety details:
 
 - The API key is kept in the browser's local storage, sent in a header (not the URL), and only to the chosen endpoint.
 - The service worker caches only same-origin GET requests, so model calls are never cached.
-- Imported JSON goes through `parseTacticFile`, which keeps only known players and valid numbers.
+- Imported JSON goes through `parseTacticFile`, which keeps only known players and valid numbers, refuses files over 1 MB or from a newer file version, and caps arrows and keyframes. An import is one undo step, so a wrong file is one Undo away.
 
 ## 6. Offline storage
 
@@ -79,7 +83,7 @@ Safety details:
 
 - Drawing tools: free-hand lines, zones and text labels.
 - Per-keyframe arrows, so arrows appear and disappear during playback.
-- Voice input feeding the same command pipeline.
+- Templates: saved starting set-ups such as corners, kick-ins and power play.
 - Video export of a playback (MediaRecorder on the canvas stream).
 - Sharing a tactic by link.
 

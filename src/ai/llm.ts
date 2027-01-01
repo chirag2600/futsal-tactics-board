@@ -1,4 +1,5 @@
-import { validateActions, type BoardAction } from "../model/actions";
+import { validateActions } from "../model/actions";
+import type { DocAction } from "../model/docActions";
 import { ROLE_LABEL } from "../model/formations";
 import type { Board } from "../model/types";
 import { FORMATIONS } from "../model/types";
@@ -21,6 +22,8 @@ export interface AiSettings {
   model: string;
   /** For the OpenAI-compatible provider. */
   baseUrl: string;
+  /** Language the microphone listens for, as a BCP 47 tag such as hi-IN. */
+  voiceLang: string;
 }
 
 export const DEFAULT_SETTINGS: AiSettings = {
@@ -28,6 +31,7 @@ export const DEFAULT_SETTINGS: AiSettings = {
   apiKey: "",
   model: "gemini-3.5-flash-lite",
   baseUrl: "http://localhost:11434/v1",
+  voiceLang: "en-IN",
 };
 
 export const DEFAULT_MODEL: Record<Exclude<Provider, "offline">, string> = {
@@ -36,7 +40,7 @@ export const DEFAULT_MODEL: Record<Exclude<Provider, "offline">, string> = {
 };
 
 interface ToolSchema {
-  name: BoardAction["type"];
+  name: DocAction["type"];
   description: string;
   parameters: {
     type: "object";
@@ -114,6 +118,13 @@ export const TOOLS: ToolSchema[] = [
   },
   { name: "clear_arrows", description: "Remove all arrows.", parameters: { type: "object", properties: {} } },
   { name: "reset", description: "Reset the board to kick-off positions.", parameters: { type: "object", properties: {} } },
+  {
+    name: "add_keyframe",
+    description:
+      "Save where everyone is now as the next keyframe. Call it between steps of a described move so the move can be played back.",
+    parameters: { type: "object", properties: {} },
+  },
+  { name: "clear_keyframes", description: "Remove all keyframes.", parameters: { type: "object", properties: {} } },
 ];
 
 /** A short plain-text picture of the board for the model. */
@@ -133,6 +144,9 @@ export function systemPrompt(board: Board): string {
     "The court is 40 m long (x) and 20 m wide (y). Home attacks towards x = 40; its left is y = 0.",
     "Away attacks towards x = 0; its left is y = 20. Roles: keeper, fixo (last defender), left ala, right ala, pivot.",
     "'Their', 'opponents' or 'away' means the away team; otherwise assume home.",
+    "The coach may write or speak in any language or script, or mix languages (for example Hindi, Marathi, Hinglish, Spanish, Portuguese, Arabic). Understand it and act; zone names in tool arguments stay in English.",
+    "Make every change the coach describes, in order, using as many tool calls as needed.",
+    "When the coach describes a sequence or a move to animate, first set the starting positions and call add_keyframe, then make each next step's changes and call add_keyframe again after each step.",
     "Prefer zones over raw coordinates. Use only the tools. Do not invent players.",
     "",
     "Current board:",
@@ -143,7 +157,7 @@ export function systemPrompt(board: Board): string {
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface LlmResult {
-  actions: BoardAction[];
+  actions: DocAction[];
   errors: string[];
 }
 

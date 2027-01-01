@@ -9,7 +9,8 @@ import { DEFAULT_SETTINGS, type AiSettings } from "../ai/llm";
 
 export type Mode = "select" | "run" | "pass";
 
-export const MAX_FRAMES = 20;
+export { MAX_FRAMES } from "../model/docActions";
+import { MAX_FRAMES } from "../model/docActions";
 
 interface BoardState {
   history: History<TacticDoc>;

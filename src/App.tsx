@@ -11,7 +11,7 @@ import { frameAt, playbackDuration } from "./model/playback";
 import { useBoard } from "./store/boardStore";
 import { openRepo } from "./storage/dexieRepo";
 import { AUTOSAVE_NAME, type TacticRepo } from "./storage/repo";
-import { parseTacticFile, serializeTactic } from "./storage/docFile";
+import { describeDoc, exportFileName, readTacticFile, serializeTactic } from "./storage/docFile";
 
 /** Embedded previews (an iframe) often block downloads, so there the export opens in a dialog instead. */
 const embedded = (() => {
@@ -46,6 +46,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [exportView, setExportView] = useState<ExportView>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   // Fit the court to the space available, on phones too.
   useEffect(() => {
@@ -120,11 +121,21 @@ export default function App() {
 
   const viewport = viewportForWidth(width);
 
+  async function importFile(file: File) {
+    try {
+      const imported = await readTacticFile(file);
+      useBoard.getState().commit(() => imported);
+      setMessage(`Loaded ${file.name}: ${describeDoc(imported)}. Undo brings back the board you had.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "That file couldn't be loaded.");
+    }
+  }
+
   return (
     <div className="app">
       <header>
         <h1>Futsal Tactics Board</h1>
-        <p>Drag players, draw runs and passes, animate keyframes, or type a command.</p>
+        <p>Drag players, draw runs and passes, animate keyframes, or type or say a command in any language. Drop a tactic file on the court to open it.</p>
       </header>
       <main>
         <div className="board-column">
@@ -134,31 +145,40 @@ export default function App() {
               const url = stageRef.current?.toDataURL({ pixelRatio: 2 });
               if (!url) return;
               if (embedded) setExportView({ kind: "png", url });
-              else download("tactic.png", url);
+              else download(exportFileName("png"), url);
             }}
             onExportJson={() => {
               const text = serializeTactic(useBoard.getState().history.present);
               if (embedded) return setExportView({ kind: "json", text });
               const blob = new Blob([text], { type: "application/json" });
               const url = URL.createObjectURL(blob);
-              download("tactic.json", url);
+              download(exportFileName("json"), url);
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}
-            onImportJson={async (file) => {
-              try {
-                useBoard.getState().loadDoc(parseTacticFile(await file.text()));
-                setMessage(`Loaded ${file.name}.`);
-              } catch (error) {
-                setMessage(error instanceof Error ? error.message : "That file couldn't be loaded.");
-              }
-            }}
+            onImportJson={(file) => void importFile(file)}
           />
           {message && (
             <div className="message" role="status" onClick={() => setMessage(null)}>
               {message}
             </div>
           )}
-          <div className="pitch-wrap" ref={wrapRef}>
+          <div
+            className={`pitch-wrap${dragOver ? " drop" : ""}`}
+            ref={wrapRef}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) {
+                e.preventDefault();
+                setDragOver(true);
+              }
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const file = e.dataTransfer.files[0];
+              if (file && !playing) void importFile(file);
+            }}
+          >
             <Pitch
               ref={stageRef}
               board={doc.board}

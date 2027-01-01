@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { parseCommand, splitClauses } from "../src/ai/ruleParser";
 import { askModel, DEFAULT_SETTINGS, parseGeminiResponse, parseOpenAiResponse, TOOLS } from "../src/ai/llm";
 import { runCommand } from "../src/ai/command";
-import { applyActions } from "../src/model/actions";
+import { applyDocActions } from "../src/model/docActions";
 import { initialBoard } from "../src/model/formations";
 
 const board = initialBoard();
+const doc = { board, frames: [] };
 const find = (id: string, b = board) => b.players.find((p) => p.id === id)!;
 
 describe("offline parser", () => {
@@ -20,14 +21,14 @@ describe("offline parser", () => {
   it("moves the pivot to the left wing", () => {
     const { actions, unmatched } = parseCommand("move the pivot to the left wing", board);
     expect(unmatched).toEqual([]);
-    const after = applyActions(board, actions).board;
+    const after = applyDocActions(doc, actions).doc.board;
     expect(find("H5", after).y).toBeLessThan(4);
   });
 
   it("handles a pass followed by a run from the new position", () => {
     const { actions } = parseCommand("pass from the fixo to the pivot, then the pivot runs into the box", board);
     expect(actions.map((a) => a.type)).toEqual(["add_arrow", "move_ball", "add_arrow"]);
-    const after = applyActions(board, actions).board;
+    const after = applyDocActions(doc, actions).doc.board;
     expect(after.arrows.map((a) => a.kind)).toEqual(["pass", "run"]);
     expect(after.arrows[1].to.x).toBeGreaterThan(34);
   });
@@ -104,14 +105,14 @@ describe("model replies", () => {
 
 describe("running a command", () => {
   it("works offline with no settings", async () => {
-    const r = await runCommand("move the pivot to the left wing", board, DEFAULT_SETTINGS);
+    const r = await runCommand("move the pivot to the left wing", doc, DEFAULT_SETTINGS);
     expect(r.source).toBe("offline");
     expect(r.done).toHaveLength(1);
   });
 
   it("falls back to the offline parser when the model call fails", async () => {
     const failing = vi.fn(async () => new Response("nope", { status: 500 }));
-    const r = await runCommand("clear arrows", board, { ...DEFAULT_SETTINGS, provider: "openai" }, failing);
+    const r = await runCommand("clear arrows", doc, { ...DEFAULT_SETTINGS, provider: "openai" }, failing);
     expect(r.source).toBe("fallback");
     expect(r.problems[0]).toContain("HTTP 500");
     expect(r.done).toEqual(["Cleared the arrows."]);
@@ -121,9 +122,9 @@ describe("running a command", () => {
     const rogue = vi.fn(async () =>
       new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: "delete_database", arguments: "{}" } }] } }] })),
     );
-    const r = await runCommand("move the pivot to the box", board, { ...DEFAULT_SETTINGS, provider: "openai" }, rogue);
+    const r = await runCommand("move the pivot to the box", doc, { ...DEFAULT_SETTINGS, provider: "openai" }, rogue);
     expect(r.source).toBe("fallback");
-    expect(find("H5", r.board).x).toBeGreaterThan(34);
+    expect(find("H5", r.doc.board).x).toBeGreaterThan(34);
   });
 });
 
@@ -136,5 +137,51 @@ describe("README examples", () => {
     "away team goes 3-1, clear arrows",
   ])("understands %s", (command) => {
     expect(parseCommand(command, board).unmatched).toEqual([]);
+  });
+});
+
+describe("one prompt, many changes", () => {
+  it("builds an animation from a single offline command", async () => {
+    const r = await runCommand(
+      "add frame, pass from the fixo to the right ala, add frame, the right ala runs into the box, move the right ala to the box, add frame",
+      doc,
+      DEFAULT_SETTINGS,
+    );
+    expect(r.problems).toEqual([]);
+    expect(r.doc.frames).toHaveLength(3);
+    expect(r.doc.frames[2].players.H4.x).toBeGreaterThan(34);
+    expect(r.doc.board.arrows.map((a) => a.kind)).toEqual(["pass", "run"]);
+  });
+
+  it("applies a long model reply in order, keyframes included", async () => {
+    const calls = [
+      { name: "set_formation", args: { team: "home", formation: "3-1" } },
+      { name: "add_keyframe", args: {} },
+      { name: "move_player", args: { player: "H5", zone: "box" } },
+      { name: "move_ball", args: { to_player: "H5" } },
+      { name: "add_keyframe", args: {} },
+    ];
+    const gemini = vi.fn(async () =>
+      new Response(JSON.stringify({ candidates: [{ content: { parts: calls.map((functionCall) => ({ functionCall })) } }] })),
+    );
+    const r = await runCommand("पिवट को बॉक्स में भेजो और गेंद उसे दो", doc, { ...DEFAULT_SETTINGS, provider: "gemini", apiKey: "k" }, gemini);
+    expect(r.source).toBe("model");
+    expect(r.doc.frames).toHaveLength(2);
+    expect(r.doc.frames[0].players.H5.x).toBeLessThan(r.doc.frames[1].players.H5.x);
+    const body = JSON.parse(String((gemini.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body.systemInstruction.parts[0].text).toMatch(/any language/);
+    expect(body.contents[0].parts[0].text).toBe("पिवट को बॉक्स में भेजो और गेंद उसे दो");
+  });
+
+  it("explains that the offline parser is English-only when a non-English command fails", async () => {
+    const r = await runCommand("पिवट को बॉक्स में भेजो", doc, DEFAULT_SETTINGS);
+    expect(r.problems.join(" ")).toMatch(/only knows English/);
+  });
+
+  it("stops adding keyframes at the limit", async () => {
+    const many = Array.from({ length: 25 }, () => "add frame").join(", ");
+    const r = await runCommand(many, doc, DEFAULT_SETTINGS);
+    expect(r.doc.frames).toHaveLength(20);
+    expect(r.problems.length).toBeGreaterThan(0);
   });
 });

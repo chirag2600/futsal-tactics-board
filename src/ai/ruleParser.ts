@@ -8,6 +8,7 @@ import {
   type BoardAction,
 } from "../model/actions";
 import { distance, forwardSign } from "../model/court";
+import type { DocAction } from "../model/docActions";
 import type { Board, Player, TeamId } from "../model/types";
 
 /**
@@ -16,7 +17,7 @@ import type { Board, Player, TeamId } from "../model/types";
  * model handles everything it can't, and both produce the same BoardAction list.
  */
 export interface ParseResult {
-  actions: BoardAction[];
+  actions: DocAction[];
   /** Parts of the command the parser could not understand. */
   unmatched: string[];
 }
@@ -44,7 +45,14 @@ export function ballHolder(board: Board, team: TeamId): Player | null {
   return players.reduce((best, p) => (distance(p, board.ball) < distance(best, board.ball) ? p : best));
 }
 
-type Matcher = (clause: string, board: Board) => BoardAction[] | null;
+type Matcher = (clause: string, board: Board) => DocAction[] | null;
+
+const keyframes: Matcher = (c) => {
+  if (/\b(clear|remove|delete|erase)\b.*\b(key ?)?frames?\b/.test(c)) return [{ type: "clear_keyframes" }];
+  if (/\b(add|save|capture|record|take|mark)\b.*\b(key ?)?frame\b/.test(c) || /^(key ?)?frame$/.test(c))
+    return [{ type: "add_keyframe" }];
+  return null;
+};
 
 const reset: Matcher = (c) => (/^(reset|start over|start again|kick ?off)\b/.test(c) ? [{ type: "reset" }] : null);
 
@@ -145,23 +153,24 @@ const shift: Matcher = (c) => {
 };
 
 // Order matters: specific phrases first, the loose "X to Y" form last.
-const MATCHERS: Matcher[] = [reset, clearArrows, formation, pass, run, ball, move, step, shift];
+const MATCHERS: Matcher[] = [keyframes, reset, clearArrows, formation, pass, run, ball, move, step, shift];
 
 export function parseCommand(text: string, start: Board): ParseResult {
-  const actions: BoardAction[] = [];
+  const actions: DocAction[] = [];
   const unmatched: string[] = [];
   // Each clause sees the board as the clauses before it left it,
   // so "pass to the pivot, then the pivot runs into the box" starts the run from the new spot.
   let board = start;
   for (const clause of splitClauses(text)) {
-    let found: BoardAction[] | null = null;
+    let found: DocAction[] | null = null;
     for (const matcher of MATCHERS) {
       found = matcher(clause, board);
       if (found) break;
     }
     if (found) {
       actions.push(...found);
-      board = applyActions(board, found).board;
+      const boardOnly = found.filter((a): a is BoardAction => a.type !== "add_keyframe" && a.type !== "clear_keyframes");
+      board = applyActions(board, boardOnly).board;
     } else unmatched.push(clause);
   }
   return { actions, unmatched };

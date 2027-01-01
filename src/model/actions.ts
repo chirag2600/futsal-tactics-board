@@ -16,6 +16,9 @@ export type BoardAction =
   | { type: "clear_arrows" }
   | { type: "reset" };
 
+/** Actions that change keyframes rather than the board. See docActions.ts. */
+export type FrameAction = { type: "add_keyframe" } | { type: "clear_keyframes" };
+
 export const ACTION_TYPES = [
   "move_player",
   "move_ball",
@@ -24,9 +27,11 @@ export const ACTION_TYPES = [
   "shift_team",
   "clear_arrows",
   "reset",
+  "add_keyframe",
+  "clear_keyframes",
 ] as const;
 
-export const MAX_ACTIONS = 20;
+export const MAX_ACTIONS = 40;
 
 // ---------------------------------------------------------------------------
 // Finding players from words like "their pivot", "#3", "H5" or "left wing".
@@ -137,9 +142,9 @@ const team = (v: unknown): TeamId | undefined => {
 };
 
 /** Turns loose objects into well-formed actions. Anything malformed is reported, never applied. */
-export function validateActions(input: unknown): { actions: BoardAction[]; errors: string[] } {
+export function validateActions(input: unknown): { actions: (BoardAction | FrameAction)[]; errors: string[] } {
   const list = Array.isArray(input) ? input : [input];
-  const actions: BoardAction[] = [];
+  const actions: (BoardAction | FrameAction)[] = [];
   const errors: string[] = [];
   for (const raw of list.slice(0, MAX_ACTIONS)) {
     if (!raw || typeof raw !== "object") {
@@ -212,6 +217,8 @@ export function validateActions(input: unknown): { actions: BoardAction[]; error
       }
       case "clear_arrows":
       case "reset":
+      case "add_keyframe":
+      case "clear_keyframes":
         actions.push({ type });
         break;
       default:

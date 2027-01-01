@@ -2,6 +2,8 @@ import { FORMATIONS, type TacticDoc } from "../model/types";
 import { clampToPitch } from "../model/court";
 import { initialBoard } from "../model/formations";
 
+export const FILE_VERSION = 1;
+
 /** Checks a JSON file before it replaces the board. Unknown players and bad numbers are dropped. */
 export function parseTacticFile(text: string): TacticDoc {
   let data: unknown;
@@ -10,8 +12,14 @@ export function parseTacticFile(text: string): TacticDoc {
   } catch {
     throw new Error("That file isn't valid JSON.");
   }
-  const d = data as { board?: { players?: unknown[]; ball?: unknown; arrows?: unknown[] }; frames?: unknown[] };
+  const d = data as {
+    version?: unknown;
+    board?: { players?: unknown[]; ball?: unknown; arrows?: unknown[] };
+    frames?: unknown[];
+  };
   if (!d?.board || !Array.isArray(d.board.players)) throw new Error("That file isn't a tactic from this board.");
+  if (typeof d.version === "number" && d.version > FILE_VERSION)
+    throw new Error("That file was made by a newer version of this board.");
 
   const base = initialBoard();
   const point = (v: unknown) => {
@@ -41,5 +49,25 @@ export function parseTacticFile(text: string): TacticDoc {
 }
 
 export function serializeTactic(doc: TacticDoc): string {
-  return JSON.stringify({ app: "futsal-tactics-board", version: 1, formations: FORMATIONS, ...doc }, null, 2);
+  return JSON.stringify({ app: "futsal-tactics-board", version: FILE_VERSION, formations: FORMATIONS, ...doc }, null, 2);
+}
+
+/** Largest tactic file accepted, to keep a wrong file from freezing the page. */
+export const MAX_FILE_BYTES = 1_000_000;
+
+export async function readTacticFile(file: { size: number; text(): Promise<string>; name: string }): Promise<TacticDoc> {
+  if (file.size > MAX_FILE_BYTES) throw new Error(`${file.name} is too large to be a tactic file.`);
+  return parseTacticFile(await file.text());
+}
+
+/** A file name like tactic-2027-01-01-1430.json, in local time. */
+export function exportFileName(ext: "json" | "png", now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `tactic-${stamp}.${ext}`;
+}
+
+export function describeDoc(doc: TacticDoc): string {
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  return `${n(doc.board.arrows.length, "arrow")} and ${n(doc.frames.length, "keyframe")}`;
 }

@@ -67,3 +67,7 @@ label.inline { display: flex; gap: 8px; align-items: center; margin-top: 8px; fo
 .dialog fieldset { border: 1px solid var(--border); border-radius: 8px; display: grid; gap: 6px; }
 .dialog .row { justify-content: flex-end; }
 .dialog textarea { font: 12px/1.4 ui-monospace, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; width: 100%; }
+.command-settings { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; }
+.command-settings label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.warn.small { color: var(--warn); font-size: 0.85rem; margin-top: 6px; }
+.pitch-wrap.drop { outline: 3px dashed var(--accent); outline-offset: -3px; }

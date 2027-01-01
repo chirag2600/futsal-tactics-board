@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyActions, normalizeFormation, resolvePlayer, resolveZone, validateActions } from "../src/model/actions";
+import { applyActions, MAX_ACTIONS, normalizeFormation, resolvePlayer, resolveZone, validateActions } from "../src/model/actions";
 import { initialBoard } from "../src/model/formations";
 
 const board = initialBoard();
@@ -73,8 +73,8 @@ describe("validating untrusted actions", () => {
   });
 
   it("caps the number of actions and the size of a shift", () => {
-    const many = Array.from({ length: 50 }, () => ({ type: "clear_arrows" }));
-    expect(validateActions(many).actions).toHaveLength(20);
+    const many = Array.from({ length: 100 }, () => ({ type: "clear_arrows" }));
+    expect(validateActions(many).actions).toHaveLength(MAX_ACTIONS);
     const shift = validateActions([{ type: "shift_team", team: "home", direction: "forward", meters: 500 }]);
     expect(shift.actions[0]).toMatchObject({ meters: 15 });
   });

@@ -33,3 +33,26 @@ describe("memory repo", () => {
     expect(await repo.get(AUTOSAVE_NAME)).toBeDefined();
   });
 });
+
+describe("import and export helpers", () => {
+  it("refuses files from a newer version and very large files", async () => {
+    const { readTacticFile } = await import("../src/storage/docFile");
+    const newer = JSON.stringify({ version: 99, board: { players: [] } });
+    expect(() => parseTacticFile(newer)).toThrow(/newer version/);
+    await expect(readTacticFile({ name: "big.json", size: 5_000_000, text: async () => "{}" })).rejects.toThrow(/too large/);
+  });
+
+  it("keeps keyframes and caps arrows on import", () => {
+    const board = initialBoard();
+    const arrows = Array.from({ length: 300 }, () => ({ kind: "run", from: { x: 1, y: 1 }, to: { x: 5, y: 5 } }));
+    const doc = parseTacticFile(JSON.stringify({ board: { ...board, arrows }, frames: [captureFrame(board), captureFrame(board)] }));
+    expect(doc.board.arrows).toHaveLength(200);
+    expect(doc.frames).toHaveLength(2);
+  });
+
+  it("names exports by local date and time", async () => {
+    const { exportFileName, describeDoc } = await import("../src/storage/docFile");
+    expect(exportFileName("json", new Date(2027, 0, 1, 14, 30))).toBe("tactic-2027-01-01-1430.json");
+    expect(describeDoc({ board: initialBoard(), frames: [] })).toBe("0 arrows and 0 keyframes");
+  });
+});
