@@ -1,0 +1,69 @@
+:root {
+  --bg: #0f172a;
+  --panel: #111c33;
+  --panel-2: #18264a;
+  --text: #e5e7eb;
+  --muted: #94a3b8;
+  --accent: #22c55e;
+  --warn: #fbbf24;
+  --border: #243354;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.app { max-width: 1280px; margin: 0 auto; padding: 16px; }
+header h1 { margin: 0; font-size: 1.4rem; }
+header p { margin: 4px 0 12px; color: var(--muted); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.board-column { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pitch-wrap { width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+button, .button, select, input {
+  font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px;
+}
+button, .button { cursor: pointer; }
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.active { background: var(--accent); color: #052e16; border-color: var(--accent); font-weight: 600; }
+button.ghost { background: transparent; }
+button.link { background: none; border: none; padding: 2px 0; text-decoration: underline; text-align: left; }
+button.icon { background: none; border: none; padding: 0 6px; font-size: 1.1rem; color: var(--muted); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolbar .group { display: flex; gap: 4px; padding-right: 8px; border-right: 1px solid var(--border); }
+.toolbar .group:last-child { border-right: none; }
+.command form { display: flex; gap: 6px; }
+.command input { flex: 1; min-width: 0; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { font-size: 0.8rem; padding: 4px 8px; border-radius: 999px; }
+.result { margin-top: 8px; padding: 8px 10px; background: var(--panel); border-radius: 8px; font-size: 0.9rem; }
+.result .source { color: var(--muted); font-size: 0.8rem; }
+.result .ok::before { content: "✓ "; color: var(--accent); }
+.result .warn, .note.warn { color: var(--warn); }
+.result .hint { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+.message { padding: 8px 10px; background: var(--panel); border-radius: 8px; cursor: pointer; }
+aside { display: flex; flex-direction: column; gap: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.panel h2 { margin: 0 0 6px; font-size: 1rem; }
+.note { color: var(--muted); font-size: 0.82rem; margin: 4px 0 8px; }
+.row { display: flex; gap: 6px; align-items: center; }
+.row input { flex: 1; min-width: 0; }
+label.inline { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 0.9rem; }
+.frames, .saved { list-style: none; padding: 0; margin: 8px 0 0; }
+.frames li, .saved li { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+.legend ul { list-style: none; padding: 0; margin: 0; font-size: 0.85rem; display: grid; gap: 4px; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; }
+.dot.home { background: #2563eb; } .dot.away { background: #dc2626; }
+.swatch { display: inline-block; width: 24px; height: 0; vertical-align: middle; border-top: 3px dashed #fff; }
+.swatch.pass { border-top: 3px solid #facc15; }
+.dialog-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: grid; place-items: center; padding: 16px; }
+.dialog { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; width: min(460px, 100%); display: grid; gap: 10px; }
+.dialog h2 { margin: 0; }
+.dialog label { display: grid; gap: 4px; font-size: 0.9rem; }
+.dialog label.radio { display: flex; gap: 8px; align-items: center; }
+.dialog fieldset { border: 1px solid var(--border); border-radius: 8px; display: grid; gap: 6px; }
+.dialog .row { justify-content: flex-end; }
+.dialog textarea { font: 12px/1.4 ui-monospace, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; width: 100%; }
